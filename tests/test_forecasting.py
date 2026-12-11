@@ -1,0 +1,74 @@
+"""Forecasting models, fallback behaviour and the recommendation rule."""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+import pytest
+
+import config
+from src.forecasting import model_selector
+from src.forecasting.arima_model import fit_arima
+from src.forecasting.baseline_model import fit_naive
+from src.forecasting.holt_model import fit_holt
+from src.forecasting.model_selector import fit_with_fallback, recommend_model
+from src.utils import ModelFitError, safe_growth_pct
+
+HISTORY_INDEX = pd.date_range("2025-10-01", periods=12, freq="MS")
+FUTURE_INDEX = pd.date_range("2026-10-01", periods=12, freq="MS")
+
+
+@pytest.fixture
+def series() -> pd.Series:
+    values = [100, 110, 120, 130, 125, 140, 150, 145, 160, 170, 165, 180]
+    return pd.Series(values, index=HISTORY_INDEX, dtype=float)
+
+
+def test_holt_returns_twelve_month_forecast_with_intervals(series):
+    result = fit_holt(series, FUTURE_INDEX, damped=False)
+    assert len(result.mean) == 12
+    assert result.mean.index.equals(FUTURE_INDEX)
+    assert set(result.intervals) == {0.8, 0.95}
+
+
+def test_arima_returns_forecast_for_trending_series(series):
+    result = fit_arima(series, FUTURE_INDEX)
+    assert len(result.mean) == 12
+    assert np.isfinite(result.mean.to_numpy()).all()
+
+
+def test_fallback_uses_naive_when_model_fails(series, monkeypatch):
+    original = model_selector.fit_and_forecast
+
+    def failing(model_key, y, future_index):
+        if model_key == "arima":
+            raise ModelFitError("forced failure")
+        return original(model_key, y, future_index)
+
+    monkeypatch.setattr(model_selector, "fit_and_forecast", failing)
+    result, message = fit_with_fallback("arima", series, FUTURE_INDEX)
+    assert result.model_key == config.FALLBACK_MODEL_KEY
+    assert message is not None and "naive" in message.lower()
+
+
+def test_naive_forecast_repeats_last_value(series):
+    result = fit_naive(series, FUTURE_INDEX)
+    assert (result.mean == series.iloc[-1]).all()
+    assert result.intervals == {}
+
+
+def test_recommendation_keeps_baseline_unless_complex_model_clearly_wins():
+    metrics = {
+        "naive": {"MAE": 100.0, "RMSE": 120.0},
+        "mean": {"MAE": 150.0, "RMSE": 170.0},
+        "holt_standard": {"MAE": 97.0, "RMSE": 115.0},  # only 3% better: not enough
+    }
+    assert recommend_model(metrics).model_key == "naive"
+
+    metrics["holt_standard"] = {"MAE": 50.0, "RMSE": 60.0}
+    assert recommend_model(metrics).model_key == "holt_standard"
+
+
+def test_growth_is_undefined_when_previous_total_is_zero():
+    assert safe_growth_pct(100.0, 0.0) is None
+    assert safe_growth_pct(110.0, 100.0) == pytest.approx(10.0)

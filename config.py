@@ -1,0 +1,185 @@
+"""Central configuration for the Revenue Forecasting application.
+
+Every tunable business or modelling parameter lives here so that no revenue
+values or thresholds are hardcoded in forecasting or UI logic.
+"""
+
+from __future__ import annotations
+
+from datetime import date
+from pathlib import Path
+from typing import Final
+
+PROJECT_ROOT: Final[Path] = Path(__file__).resolve().parent
+OUTPUT_DIR: Final[Path] = PROJECT_ROOT / "outputs"
+LOG_DIR: Final[Path] = PROJECT_ROOT / "logs"
+APP_LOG_FILE: Final[Path] = LOG_DIR / "app.log"
+SAMPLE_DATA_PATH: Final[Path] = PROJECT_ROOT / "data" / "sample_revenue.csv"
+REVENUE_DATA_PATH: Final[Path] = Path(r"C:\Users\bv.haswath\Downloads\2026_Actuals.xlsx")
+REVENUE_DATE_COLUMN: Final[str] = "Months"
+REVENUE_VALUE_COLUMN: Final[str] = "DELIVERED REVENUE"
+
+APP_TITLE: Final[str] = "Revenue Forecasting Dashboard"
+
+# ---------------------------------------------------------------------------
+# Fiscal calendar: the financial year starts in October and ends in September.
+# ---------------------------------------------------------------------------
+FISCAL_YEAR_START_MONTH: Final[int] = 10
+HISTORY_START: Final[date] = date(2025, 10, 1)
+HISTORY_MONTHS: Final[int] = 12
+FORECAST_START: Final[date] = date(2026, 10, 1)
+FORECAST_HORIZON: Final[int] = 12
+QUARTER_LABELS: Final[dict[str, str]] = {
+    "Q1": "Q1 (Oct–Dec)",
+    "Q2": "Q2 (Jan–Mar)",
+    "Q3": "Q3 (Apr–Jun)",
+    "Q4": "Q4 (Jul–Sep)",
+}
+
+# ---------------------------------------------------------------------------
+# Upload and column detection
+# ---------------------------------------------------------------------------
+MAX_UPLOAD_MB: Final[int] = 10
+MAX_ROWS: Final[int] = 500_000
+ALLOWED_EXTENSIONS: Final[tuple[str, ...]] = (".csv", ".xlsx")
+DATE_FORMATS: Final[tuple[str, ...]] = (
+    "%Y-%m-%d",
+    "%Y-%m-%d %H:%M:%S",
+    "%d-%m-%Y",
+    "%d/%m/%Y",
+    "%m/%d/%Y",
+    "%Y/%m/%d",
+    "%d-%b-%Y",
+    "%d %b %Y",
+    "%b %d, %Y",
+    "%B %d, %Y",
+    "%d/%m/%Y %H:%M:%S",
+    "%b-%Y",
+    "%B %Y",
+    "%b %Y",
+    "%Y-%m",
+)
+CURRENCY_CODES: Final[tuple[str, ...]] = ("INR", "USD", "EUR", "GBP", "Rs")
+DATE_HINTS: Final[tuple[str, ...]] = ("date", "month", "period", "posting", "transaction")
+REVENUE_HINTS: Final[tuple[str, ...]] = ("revenue", "sales", "amount", "income", "turnover")
+FILTER_HINTS: Final[tuple[str, ...]] = (
+    "business unit",
+    "unit",
+    "department",
+    "dept",
+    "client",
+    "customer",
+    "project",
+    "region",
+)
+DETECTION_SAMPLE_SIZE: Final[int] = 200
+DETECTION_MIN_RATE: Final[float] = 0.8
+FILTER_MAX_UNIQUE: Final[int] = 50
+
+# ---------------------------------------------------------------------------
+# Data quality
+# ---------------------------------------------------------------------------
+OUTLIER_IQR_MULTIPLIER: Final[float] = 1.5
+DEFAULT_MISSING_POLICY: Final[str] = "interpolate"
+
+# ---------------------------------------------------------------------------
+# Validation and models
+# ---------------------------------------------------------------------------
+VALIDATION_MIN_TRAIN: Final[int] = 6
+VALIDATION_HORIZON: Final[int] = 3
+VALIDATION_STEP: Final[int] = 1
+SHORT_HISTORY_MONTHS: Final[int] = 24
+HOLT_MIN_OBSERVATIONS: Final[int] = 4
+HOLT_MIN_RESIDUALS_FOR_INTERVALS: Final[int] = 10
+HOLT_SIMULATION_REPETITIONS: Final[int] = 1000
+ARIMA_MIN_OBSERVATIONS: Final[int] = 6
+ARIMA_ORDER_CANDIDATES: Final[tuple[tuple[int, int, int], ...]] = (
+    (0, 0, 0),
+    (1, 0, 0),
+    (0, 0, 1),
+    (1, 0, 1),
+    (0, 1, 0),
+    (0, 1, 1),
+    (1, 1, 0),
+    (1, 1, 1),
+)
+ADF_MIN_OBSERVATIONS: Final[int] = 20
+ADF_SIGNIFICANCE: Final[float] = 0.05
+INTERVAL_LEVELS: Final[tuple[float, ...]] = (0.80, 0.95)
+RANDOM_SEED: Final[int] = 42
+MIN_IMPROVEMENT_OVER_BASELINE: Final[float] = 0.05
+# Models evaluated in rolling-origin validation. The previous-year value is a
+# planning reference only: one financial year cannot be back-tested.
+MODEL_KEYS: Final[tuple[str, ...]] = (
+    "holt_standard",
+    "holt_damped",
+    "arima",
+    "naive",
+    "mean",
+)
+MODEL_LABELS: Final[dict[str, str]] = {
+    "holt_standard": "Holt's linear trend",
+    "holt_damped": "Damped trend (Holt)",
+    "arima": "ARIMA",
+    "naive": "Naive (last observed)",
+    "mean": "Historical mean",
+    "previous_year": "Previous year (planning reference)",
+}
+MODEL_COMPLEXITY: Final[dict[str, int]] = {
+    "naive": 0,
+    "mean": 0,
+    "holt_standard": 1,
+    "holt_damped": 1,
+    "arima": 2,
+}
+BASELINE_MODEL_KEYS: Final[tuple[str, ...]] = ("naive", "mean")
+FALLBACK_MODEL_KEY: Final[str] = "naive"
+AUTO_MODEL_LABEL: Final[str] = "Auto (recommended)"
+# Optional business constraint. Off by default because revenue may legitimately
+# be negative (for example, after credit notes); enable it in the sidebar.
+NONNEGATIVE_CONSTRAINT_DEFAULT: Final[bool] = False
+
+MISSING_POLICY_OPTIONS: Final[dict[str, str]] = {
+    "interpolate": "Linear interpolation (flagged as imputed)",
+    "forward_fill": "Carry last observed value forward (flagged as imputed)",
+    "explicit_zero": "Treat missing months as zero (explicit choice)",
+    "stop": "Stop until missing months are resolved",
+}
+CURRENCY_DISPLAY_OPTIONS: Final[tuple[str, ...]] = ("Not specified", "INR", "USD", "EUR", "GBP")
+
+# ---------------------------------------------------------------------------
+# Display and scenarios
+# ---------------------------------------------------------------------------
+DISPLAY_UNITS: Final[dict[str, float]] = {
+    "Actual": 1.0,
+    "Thousands": 1e3,
+    "Millions": 1e6,
+    "Lakhs": 1e5,
+    "Crores": 1e7,
+}
+DEFAULT_DISPLAY_UNIT: Final[str] = "Actual"
+SCENARIO_DEFAULT_UPLIFT_PCT: Final[float] = 10.0
+SCENARIO_MAX_UPLIFT_PCT: Final[float] = 100.0
+SCENARIO_DEFAULT_REDUCTION_PCT: Final[float] = 10.0
+SCENARIO_MAX_REDUCTION_PCT: Final[float] = 100.0
+
+PALETTE: Final[dict[str, str]] = {
+    "primary": "#1F4E79",
+    "secondary": "#2E75B6",
+    "forecast": "#ED7D31",
+    "positive": "#70AD47",
+    "negative": "#C00000",
+    "neutral": "#7F7F7F",
+    "band": "#F4B183",
+    "light": "#DDEBF7",
+}
+
+EXCEL_SHEET_NAMES: Final[tuple[str, ...]] = (
+    "Executive Summary",
+    "Historical Revenue",
+    "Monthly Forecast",
+    "Quarterly Forecast",
+    "Model Performance",
+    "Scenario Analysis",
+    "Forecast Assumptions",
+)
