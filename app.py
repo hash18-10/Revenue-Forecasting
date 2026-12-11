@@ -80,9 +80,9 @@ def main() -> None:
     except RevenueForecastError as exc:
         st.error(str(exc))
         return
-    except Exception:  # noqa: BLE001 - keep the app responsive; details go to the log
+    except Exception as exc:  # noqa: BLE001 - keep the app responsive; details go to the log
         logger.exception("Unexpected error while generating forecast")
-        st.error("The forecast could not be generated. Check the data file and try again.")
+        st.error(f"The forecast could not be generated: {type(exc).__name__}: {exc}")
         return
 
     mapping = ColumnMapping(date_column=config.REVENUE_DATE_COLUMN, revenue_column=config.REVENUE_VALUE_COLUMN)

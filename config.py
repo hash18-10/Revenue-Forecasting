@@ -15,7 +15,7 @@ OUTPUT_DIR: Final[Path] = PROJECT_ROOT / "outputs"
 LOG_DIR: Final[Path] = PROJECT_ROOT / "logs"
 APP_LOG_FILE: Final[Path] = LOG_DIR / "app.log"
 SAMPLE_DATA_PATH: Final[Path] = PROJECT_ROOT / "data" / "sample_revenue.csv"
-REVENUE_DATA_PATH: Final[Path] = Path(r"C:\Users\bv.haswath\Downloads\2026_Actuals.xlsx")
+REVENUE_DATA_PATH: Final[Path] = PROJECT_ROOT / "data" / "2026_Actuals.xlsx"
 REVENUE_DATE_COLUMN: Final[str] = "Months"
 REVENUE_VALUE_COLUMN: Final[str] = "DELIVERED REVENUE"
 
