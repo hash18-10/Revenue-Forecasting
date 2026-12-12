@@ -90,6 +90,7 @@ VALIDATION_HORIZON: Final[int] = 3
 VALIDATION_STEP: Final[int] = 1
 SHORT_HISTORY_MONTHS: Final[int] = 24
 HOLT_MIN_OBSERVATIONS: Final[int] = 4
+SES_MIN_OBSERVATIONS: Final[int] = 3
 HOLT_MIN_RESIDUALS_FOR_INTERVALS: Final[int] = 10
 HOLT_SIMULATION_REPETITIONS: Final[int] = 1000
 ARIMA_MIN_OBSERVATIONS: Final[int] = 6
@@ -111,6 +112,7 @@ MIN_IMPROVEMENT_OVER_BASELINE: Final[float] = 0.05
 # Models evaluated in rolling-origin validation. The previous-year value is a
 # planning reference only: one financial year cannot be back-tested.
 MODEL_KEYS: Final[tuple[str, ...]] = (
+    "ses",
     "holt_standard",
     "holt_damped",
     "arima",
@@ -118,6 +120,7 @@ MODEL_KEYS: Final[tuple[str, ...]] = (
     "mean",
 )
 MODEL_LABELS: Final[dict[str, str]] = {
+    "ses": "Simple exponential smoothing (level only)",
     "holt_standard": "Holt's linear trend",
     "holt_damped": "Damped trend (Holt)",
     "arima": "ARIMA",
@@ -128,6 +131,7 @@ MODEL_LABELS: Final[dict[str, str]] = {
 MODEL_COMPLEXITY: Final[dict[str, int]] = {
     "naive": 0,
     "mean": 0,
+    "ses": 1,
     "holt_standard": 1,
     "holt_damped": 1,
     "arima": 2,
@@ -135,6 +139,10 @@ MODEL_COMPLEXITY: Final[dict[str, int]] = {
 BASELINE_MODEL_KEYS: Final[tuple[str, ...]] = ("naive", "mean")
 FALLBACK_MODEL_KEY: Final[str] = "naive"
 AUTO_MODEL_LABEL: Final[str] = "Auto (recommended)"
+# Models Auto may choose from. Holt trend models stay selectable manually but are
+# excluded here because they extrapolate the early-year rise on short histories.
+AUTO_CANDIDATE_KEYS: Final[tuple[str, ...]] = ("ses", "naive", "mean", "arima")
+DEFAULT_FORECAST_MODEL: Final[str] = "ses"
 # Optional business constraint. Off by default because revenue may legitimately
 # be negative (for example, after credit notes); enable it in the sidebar.
 NONNEGATIVE_CONSTRAINT_DEFAULT: Final[bool] = False

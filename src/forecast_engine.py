@@ -162,7 +162,7 @@ def run_forecast_pipeline(
             f"At least {config.VALIDATION_MIN_TRAIN} months of observed revenue are required; found {observed_months}."
         )
 
-    validation = validate_models(history, missing_policy=missing_policy)
+    validation = validate_models(history, model_keys=config.AUTO_CANDIDATE_KEYS, missing_policy=missing_policy)
     recommendation = recommend_model(validation.metrics_by_model())
     requested = recommendation.model_key if model_choice == AUTO_CHOICE else model_choice
 

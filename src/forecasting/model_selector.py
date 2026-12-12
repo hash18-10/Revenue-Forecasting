@@ -11,6 +11,7 @@ from src.forecasting.arima_model import fit_arima
 from src.forecasting.base import ForecastResult, ModelFitError
 from src.forecasting.baseline_model import fit_mean, fit_naive
 from src.forecasting.holt_model import fit_holt
+from src.forecasting.ses_model import fit_ses
 from src.utils import get_logger
 
 logger = get_logger("model_selector")
@@ -18,6 +19,8 @@ logger = get_logger("model_selector")
 
 def fit_and_forecast(model_key: str, y: pd.Series, future_index: pd.DatetimeIndex) -> ForecastResult:
     """Fit the named model on ``y`` and forecast ``future_index``."""
+    if model_key == "ses":
+        return fit_ses(y, future_index)
     if model_key == "holt_standard":
         return fit_holt(y, future_index, damped=False)
     if model_key == "holt_damped":

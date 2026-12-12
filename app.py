@@ -53,6 +53,7 @@ def _sidebar() -> dict:
         unit=st.sidebar.selectbox("Display unit", list(config.DISPLAY_UNITS), index=list(config.DISPLAY_UNITS).index(config.DEFAULT_DISPLAY_UNIT)),
         model_choice=st.sidebar.selectbox(
             "Forecast model", [AUTO_CHOICE, *config.MODEL_KEYS],
+            index=[AUTO_CHOICE, *config.MODEL_KEYS].index(config.DEFAULT_FORECAST_MODEL),
             format_func=lambda k: "Auto (recommended)" if k == AUTO_CHOICE else config.MODEL_LABELS[k],
         ),
         missing_policy=st.sidebar.selectbox(
