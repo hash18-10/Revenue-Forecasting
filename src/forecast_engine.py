@@ -12,7 +12,7 @@ from src.evaluation import ValidationResult, validate_models
 from src.forecasting.base import ForecastResult
 from src.forecasting.baseline_model import previous_year_reference
 from src.forecasting.model_selector import Recommendation, fit_with_fallback, recommend_model
-from src.preprocessing import CleanedData, ColumnMapping, apply_missing_policy, clean_dataset
+from src.preprocessing import CleanedData, ColumnMapping, apply_missing_policy, build_driver_table, clean_dataset
 from src.utils import DataValidationError, fiscal_quarter, get_logger, safe_growth_pct
 
 logger = get_logger("forecast_engine")
@@ -156,19 +156,21 @@ def run_forecast_pipeline(
 
     cleaned = clean_dataset(frame, mapping)
     history = cleaned.monthly
+    # Workbook-level drivers cannot be split by a business filter, so they are used only for unfiltered data.
+    drivers = None if mapping.filter_column else build_driver_table(frame, mapping.date_column)
     observed_months = int(history.notna().sum())
     if observed_months < config.VALIDATION_MIN_TRAIN:
         raise DataValidationError(
             f"At least {config.VALIDATION_MIN_TRAIN} months of observed revenue are required; found {observed_months}."
         )
 
-    validation = validate_models(history, model_keys=config.AUTO_CANDIDATE_KEYS, missing_policy=missing_policy)
+    validation = validate_models(history, model_keys=config.AUTO_CANDIDATE_KEYS, missing_policy=missing_policy, drivers=drivers)
     recommendation = recommend_model(validation.metrics_by_model())
     requested = recommendation.model_key if model_choice == AUTO_CHOICE else model_choice
 
     future_index = pd.date_range(config.FORECAST_START, periods=config.FORECAST_HORIZON, freq="MS")
     train = apply_missing_policy(history, missing_policy)
-    forecast, fallback_message = fit_with_fallback(requested, train, future_index)
+    forecast, fallback_message = fit_with_fallback(requested, train, future_index, drivers)
 
     forecast_table, clipped = build_forecast_table(forecast, future_index, history, nonnegative)
     quarterly = build_quarterly_table(forecast_table)

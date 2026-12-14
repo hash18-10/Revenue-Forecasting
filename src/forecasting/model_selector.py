@@ -10,6 +10,7 @@ import config
 from src.forecasting.arima_model import fit_arima
 from src.forecasting.base import ForecastResult, ModelFitError
 from src.forecasting.baseline_model import fit_mean, fit_naive
+from src.forecasting.driver_model import fit_driver_forecast
 from src.forecasting.holt_model import fit_holt
 from src.forecasting.ses_model import fit_ses
 from src.utils import get_logger
@@ -17,8 +18,20 @@ from src.utils import get_logger
 logger = get_logger("model_selector")
 
 
-def fit_and_forecast(model_key: str, y: pd.Series, future_index: pd.DatetimeIndex) -> ForecastResult:
-    """Fit the named model on ``y`` and forecast ``future_index``."""
+def fit_and_forecast(
+    model_key: str,
+    y: pd.Series,
+    future_index: pd.DatetimeIndex,
+    drivers: pd.DataFrame | None = None,
+) -> ForecastResult:
+    """Fit the named model on ``y`` and forecast ``future_index``.
+
+    ``drivers`` (monthly headcount, utilization and available days) is required only by ``driver``.
+    """
+    if model_key == "driver":
+        if drivers is None:
+            raise ModelFitError("Driver data (headcount, utilization, available days) is not available in this dataset.")
+        return fit_driver_forecast(y, future_index, drivers)
     if model_key == "ses":
         return fit_ses(y, future_index)
     if model_key == "holt_standard":
@@ -34,13 +47,18 @@ def fit_and_forecast(model_key: str, y: pd.Series, future_index: pd.DatetimeInde
     raise ValueError(f"Unknown model key: {model_key}")
 
 
-def fit_with_fallback(model_key: str, y: pd.Series, future_index: pd.DatetimeIndex) -> tuple[ForecastResult, str | None]:
+def fit_with_fallback(
+    model_key: str,
+    y: pd.Series,
+    future_index: pd.DatetimeIndex,
+    drivers: pd.DataFrame | None = None,
+) -> tuple[ForecastResult, str | None]:
     """Fit ``model_key``; on failure fall back to the naive baseline.
 
     Returns the forecast and an optional message describing the fallback.
     """
     try:
-        return fit_and_forecast(model_key, y, future_index), None
+        return fit_and_forecast(model_key, y, future_index, drivers), None
     except (ModelFitError, ValueError, FloatingPointError, RuntimeError) as exc:
         label = config.MODEL_LABELS.get(model_key, model_key)
         message = f"{label} could not be fitted ({type(exc).__name__}); the {config.MODEL_LABELS[config.FALLBACK_MODEL_KEY]} baseline was used instead."

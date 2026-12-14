@@ -18,6 +18,11 @@ SAMPLE_DATA_PATH: Final[Path] = PROJECT_ROOT / "data" / "sample_revenue.csv"
 REVENUE_DATA_PATH: Final[Path] = PROJECT_ROOT / "data" / "2026_Actuals.xlsx"
 REVENUE_DATE_COLUMN: Final[str] = "Months"
 REVENUE_VALUE_COLUMN: Final[str] = "DELIVERED REVENUE"
+# Optional operational drivers. When present, the driver-based model uses them.
+DRIVER_OFFSHORE_COLUMN: Final[str] = "Headcount-Offshore"
+DRIVER_ONSHORE_COLUMN: Final[str] = "Headcount-Onshore"
+DRIVER_UTILIZATION_COLUMN: Final[str] = "Utilization %"
+DRIVER_AVAILABLE_DAYS_COLUMN: Final[str] = "# CMR days"
 
 APP_TITLE: Final[str] = "Revenue Forecasting Dashboard"
 
@@ -91,6 +96,11 @@ VALIDATION_STEP: Final[int] = 1
 SHORT_HISTORY_MONTHS: Final[int] = 24
 HOLT_MIN_OBSERVATIONS: Final[int] = 4
 SES_MIN_OBSERVATIONS: Final[int] = 3
+DRIVER_MIN_OBSERVATIONS: Final[int] = 3
+# Headcount trend is fitted over this many recent months; utilization and the
+# revenue-per-billable-day rate are averaged over the most recent months.
+DRIVER_TREND_MONTHS: Final[int] = 12
+DRIVER_RECENT_MONTHS: Final[int] = 6
 HOLT_MIN_RESIDUALS_FOR_INTERVALS: Final[int] = 10
 HOLT_SIMULATION_REPETITIONS: Final[int] = 1000
 ARIMA_MIN_OBSERVATIONS: Final[int] = 6
@@ -118,6 +128,7 @@ MODEL_KEYS: Final[tuple[str, ...]] = (
     "arima",
     "naive",
     "mean",
+    "driver",
 )
 MODEL_LABELS: Final[dict[str, str]] = {
     "ses": "Simple exponential smoothing (level only)",
@@ -126,6 +137,7 @@ MODEL_LABELS: Final[dict[str, str]] = {
     "arima": "ARIMA",
     "naive": "Naive (last observed)",
     "mean": "Historical mean",
+    "driver": "Driver-based (headcount × utilization × available days × rate)",
     "previous_year": "Previous year (planning reference)",
 }
 MODEL_COMPLEXITY: Final[dict[str, int]] = {
@@ -135,14 +147,15 @@ MODEL_COMPLEXITY: Final[dict[str, int]] = {
     "holt_standard": 1,
     "holt_damped": 1,
     "arima": 2,
+    "driver": 1,
 }
 BASELINE_MODEL_KEYS: Final[tuple[str, ...]] = ("naive", "mean")
 FALLBACK_MODEL_KEY: Final[str] = "naive"
 AUTO_MODEL_LABEL: Final[str] = "Auto (recommended)"
 # Models Auto may choose from. Holt trend models stay selectable manually but are
 # excluded here because they extrapolate the early-year rise on short histories.
-AUTO_CANDIDATE_KEYS: Final[tuple[str, ...]] = ("ses", "naive", "mean", "arima")
-DEFAULT_FORECAST_MODEL: Final[str] = "ses"
+AUTO_CANDIDATE_KEYS: Final[tuple[str, ...]] = ("ses", "naive", "mean", "arima", "driver")
+DEFAULT_FORECAST_MODEL: Final[str] = "driver"
 # Optional business constraint. Off by default because revenue may legitimately
 # be negative (for example, after credit notes); enable it in the sidebar.
 NONNEGATIVE_CONSTRAINT_DEFAULT: Final[bool] = False

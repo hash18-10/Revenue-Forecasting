@@ -82,6 +82,7 @@ def validate_models(
     min_train: int = config.VALIDATION_MIN_TRAIN,
     horizon: int = config.VALIDATION_HORIZON,
     step: int = config.VALIDATION_STEP,
+    drivers: pd.DataFrame | None = None,
 ) -> ValidationResult:
     """Run rolling-origin validation for ``model_keys`` on a monthly series."""
     planned = rolling_origin_folds(len(series), min_train, horizon, step)
@@ -111,7 +112,7 @@ def validate_models(
         fold_ok = True
         for model_key in model_keys:
             try:
-                result = fit_and_forecast(model_key, train, test.index)
+                result = fit_and_forecast(model_key, train, test.index, drivers)
                 forecasts[model_key] = np.asarray(result.mean, dtype=float)
             except Exception as exc:  # noqa: BLE001 - one model's failure must not stop the others
                 fold_ok = False

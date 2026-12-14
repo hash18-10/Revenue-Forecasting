@@ -59,7 +59,7 @@ def _performance_frame(result: PipelineResult) -> pd.DataFrame:
 
 def _autofit(worksheet, frame: pd.DataFrame) -> None:
     for index, column in enumerate(frame.columns, start=1):
-        values = frame[column].astype(str).head(200).tolist() if len(frame) else []
+        values = frame[column].head(200).map(str).tolist() if len(frame) else []
         width = max([len(str(column))] + [len(value) for value in values]) + 2
         worksheet.column_dimensions[get_column_letter(index)].width = min(max(width, 10), 60)
 

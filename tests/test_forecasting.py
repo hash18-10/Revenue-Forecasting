@@ -10,6 +10,7 @@ import config
 from src.forecasting import model_selector
 from src.forecasting.arima_model import fit_arima
 from src.forecasting.baseline_model import fit_naive
+from src.forecasting.driver_model import fit_driver_forecast
 from src.forecasting.holt_model import fit_holt
 from src.forecasting.model_selector import fit_with_fallback, recommend_model
 from src.utils import ModelFitError, safe_growth_pct
@@ -22,6 +23,36 @@ FUTURE_INDEX = pd.date_range("2026-10-01", periods=12, freq="MS")
 def series() -> pd.Series:
     values = [100, 110, 120, 130, 125, 140, 150, 145, 160, 170, 165, 180]
     return pd.Series(values, index=HISTORY_INDEX, dtype=float)
+
+
+@pytest.fixture
+def drivers() -> pd.DataFrame:
+    index = HISTORY_INDEX.append(FUTURE_INDEX)
+    days = np.where(index.month == 1, 10.0, 20.0)
+    return pd.DataFrame(
+        {
+            "headcount_offshore": 100.0,
+            "headcount_onshore": 0.0,
+            "utilization": 0.9,
+            "available_days": days,
+        },
+        index=index,
+    )
+
+
+def test_driver_forecast_scales_with_planned_available_days(series, drivers):
+    result = fit_driver_forecast(series, FUTURE_INDEX, drivers)
+    days = drivers.loc[FUTURE_INDEX, "available_days"].to_numpy()
+    ratio = result.mean.to_numpy() / days
+    assert np.allclose(ratio, ratio[0])
+    assert result.mean.loc["2027-01-01"] == pytest.approx(result.mean.loc["2026-10-01"] * 10.0 / 20.0)
+
+
+def test_driver_forecast_falls_back_when_planned_days_are_missing(series, drivers):
+    drivers.loc["2027-03-01", "available_days"] = np.nan
+    result, message = fit_with_fallback("driver", series, FUTURE_INDEX, drivers)
+    assert result.model_key == config.FALLBACK_MODEL_KEY
+    assert message is not None
 
 
 def test_holt_returns_twelve_month_forecast_with_intervals(series):
@@ -40,10 +71,10 @@ def test_arima_returns_forecast_for_trending_series(series):
 def test_fallback_uses_naive_when_model_fails(series, monkeypatch):
     original = model_selector.fit_and_forecast
 
-    def failing(model_key, y, future_index):
+    def failing(model_key, y, future_index, drivers=None):
         if model_key == "arima":
             raise ModelFitError("forced failure")
-        return original(model_key, y, future_index)
+        return original(model_key, y, future_index, drivers)
 
     monkeypatch.setattr(model_selector, "fit_and_forecast", failing)
     result, message = fit_with_fallback("arima", series, FUTURE_INDEX)

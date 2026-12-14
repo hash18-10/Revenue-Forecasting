@@ -5,7 +5,7 @@ history of monthly revenue. It runs offline, does not fabricate accuracy or
 intervals, and does not hardcode any revenue figures.
 
 - **Fiscal year:** October to September. History is Oct 2025 to Sep 2026; the forecast is Oct 2026 to Sep 2027.
-- **Models:** Holt's linear trend, damped Holt, ARIMA (AICc selection), and naive and mean baselines.
+- **Models:** a driver-based model (headcount, utilization, available days and rate), Holt's linear trend, damped Holt, ARIMA (AICc selection), and naive and mean baselines.
 - **Validation:** rolling-origin (expanding window) with MAE, RMSE, MAPE and WAPE.
 - **Output:** dashboard, scenario analysis, and Excel (seven sheets) and CSV export.
 
@@ -18,7 +18,7 @@ views/                     Dashboard, Data explorer, Model performance, Revenue 
 src/
   data_loader.py           File reading, column detection, revenue and date parsing
   preprocessing.py         Cleaning, monthly aggregation, missing-month policy, outliers
-  forecasting/             base, holt_model, arima_model, baseline_model, model_selector
+  forecasting/             base, holt_model, arima_model, baseline_model, driver_model, model_selector
   evaluation.py            Rolling-origin folds and error metrics
   forecast_engine.py       End-to-end pipeline and recommendation
   scenario_analysis.py     Optimistic and pessimistic scenarios
@@ -55,6 +55,7 @@ calculations, and the Excel and CSV exports (run on the bundled sample).
 - Revenue may contain currency symbols, thousands separators, and parentheses for negatives.
 - Dates are parsed with common formats first. Ambiguous dates default to **day first**.
 - The columns are detected automatically and can be changed in the sidebar.
+- **Optional drivers:** if the file also has `Headcount-Offshore`, `Headcount-Onshore`, `Utilization %` (as a fraction) and `# CMR days` (available days, including planned days for future months), the driver-based model is used. Driver columns are ignored when a business filter is applied, because they are not split by filter.
 
 ## Methods
 
@@ -62,6 +63,14 @@ calculations, and the Excel and CSV exports (run on the bundled sample).
 trend (the damped variant also damps the trend). Parameters are fitted by
 statsmodels. Prediction intervals come from simulated paths with bootstrapped
 residuals, at 80% and 95% levels.
+
+**Driver-based.** Revenue = available days × utilization × headcount × revenue
+per billable person-day. Total headcount (offshore plus onshore) is
+extrapolated from its linear trend over the last 12 months. Utilization is an
+average over the last 6 months, and the rate is fitted on those same months.
+Available days come from the plan in the file. Offshore and onshore
+rates are not estimated separately because onshore headcount is too small
+to identify a separate rate. No prediction intervals are produced.
 
 **ARIMA.** A small grid of orders is fitted. The lowest AICc among converged
 candidates is selected. The ADF test decides whether first differencing is

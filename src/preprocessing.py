@@ -154,6 +154,27 @@ def apply_missing_policy(series: pd.Series, policy: str) -> pd.Series:
     return series.interpolate(method="linear", limit_direction="forward").bfill().ffill().astype(float)
 
 
+def build_driver_table(frame: pd.DataFrame, date_column: str) -> pd.DataFrame | None:
+    """Monthly headcount, utilization and available days, or None if not present.
+
+    Offshore and onshore headcount are kept separate. Utilization is a fraction (for example
+    0.89). Expects one row per month; duplicate months are averaged.
+    """
+    columns = {
+        "headcount_offshore": config.DRIVER_OFFSHORE_COLUMN,
+        "headcount_onshore": config.DRIVER_ONSHORE_COLUMN,
+        "utilization": config.DRIVER_UTILIZATION_COLUMN,
+        "available_days": config.DRIVER_AVAILABLE_DAYS_COLUMN,
+    }
+    if date_column not in frame.columns or any(column not in frame.columns for column in columns.values()):
+        return None
+    months = parse_dates(frame[date_column])[0].dt.to_period("M").dt.to_timestamp()
+    table = pd.DataFrame({name: pd.to_numeric(frame[column], errors="coerce") for name, column in columns.items()})
+    table = table.loc[months.notna()].groupby(months[months.notna()]).mean()
+    table.index.name = "month"
+    return table.sort_index()
+
+
 def clean_dataset(frame: pd.DataFrame, mapping: ColumnMapping) -> CleanedData:
     """Run the full preprocessing chain and return cleaned transaction and monthly views."""
     report = CleaningReport(total_rows=len(frame))
