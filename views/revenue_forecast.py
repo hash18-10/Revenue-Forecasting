@@ -20,7 +20,7 @@ def render(ctx: ViewContext) -> None:
 
     result = ctx.result
     d = ctx.divisor
-    st.markdown(f"Model: **{config.MODEL_LABELS.get(result.used_model_key, result.used_model_key)}**. Amounts in {ctx.unit_label}.")
+    st.markdown(f"Amounts in {ctx.unit_label}.")
     st.caption(result.forecast.interval_note or "No prediction intervals are available for this model.")
 
     table = result.forecast_table.copy()
@@ -29,6 +29,24 @@ def render(ctx: ViewContext) -> None:
     for col in value_cols:
         display[col] = scale(display[col], d)
     st.dataframe(display.round(1), width="stretch", hide_index=True)
+
+    if result.expense_table is not None:
+        st.subheader("Headcount, expenses and contribution")
+        st.caption(
+            "Salary cost = recent salary cost per head × forecast headcount. Other expenses = median of recent months. "
+            "Contribution = revenue forecast − total expenses."
+        )
+        expenses = result.expense_table.copy()
+        money = ["revenue_forecast", "salary_cost", "other_expenses", "total_expenses", "contribution"]
+        totals = expenses[money].sum()
+        cols = st.columns(3)
+        cols[0].metric("Revenue forecast", format_amount(totals["revenue_forecast"], d))
+        cols[1].metric("Total expenses", format_amount(totals["total_expenses"], d))
+        contribution_pct = totals["contribution"] / totals["revenue_forecast"] * 100 if totals["revenue_forecast"] else float("nan")
+        cols[2].metric("Contribution", format_amount(totals["contribution"], d), f"{contribution_pct:.1f}% of revenue", delta_color="off")
+        expenses[money] = scale(expenses[money], d)
+        expenses["month"] = expenses["month"].dt.strftime("%b %Y")
+        st.dataframe(expenses.round(1), width="stretch", hide_index=True)
 
     st.subheader("Scenario analysis")
     st.caption("Scenario bounds are user assumptions applied to the model forecast. They are not statistical intervals.")

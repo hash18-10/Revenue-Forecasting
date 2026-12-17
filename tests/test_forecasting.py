@@ -7,10 +7,11 @@ import pandas as pd
 import pytest
 
 import config
+from src.expense_forecast import forecast_expenses
 from src.forecasting import model_selector
 from src.forecasting.arima_model import fit_arima
 from src.forecasting.baseline_model import fit_naive
-from src.forecasting.driver_model import fit_driver_forecast
+from src.forecasting.driver_model import fit_driver_forecast, forecast_headcount
 from src.forecasting.holt_model import fit_holt
 from src.forecasting.model_selector import fit_with_fallback, recommend_model
 from src.utils import ModelFitError, safe_growth_pct
@@ -53,6 +54,37 @@ def test_driver_forecast_falls_back_when_planned_days_are_missing(series, driver
     result, message = fit_with_fallback("driver", series, FUTURE_INDEX, drivers)
     assert result.model_key == config.FALLBACK_MODEL_KEY
     assert message is not None
+
+
+def test_driver_forecast_uses_planned_utilization_and_known_headcount(series, drivers):
+    # Headcount rises 1 per month over training; a known 150 in the first forecast month resets the level.
+    drivers.loc[HISTORY_INDEX, "headcount_offshore"] = np.arange(100.0, 112.0)
+    drivers["planned_utilization"] = np.nan
+    drivers["known_headcount"] = np.nan
+    drivers.loc["2026-11-01", "planned_utilization"] = 0.45
+    drivers.loc["2026-10-01", "known_headcount"] = 150.0
+
+    headcount = forecast_headcount(drivers, HISTORY_INDEX[-1], FUTURE_INDEX)
+    assert headcount.iloc[0] == pytest.approx(150.0)
+    assert headcount.iloc[2] == pytest.approx(152.0)
+
+    result = fit_driver_forecast(series, FUTURE_INDEX, drivers)
+    unplanned = result.mean.loc["2026-12-01"] / headcount.loc["2026-12-01"]
+    planned = result.mean.loc["2026-11-01"] / headcount.loc["2026-11-01"]
+    assert planned == pytest.approx(unplanned * 0.45 / 0.9)
+
+
+def test_expense_forecast_scales_salary_with_headcount(drivers):
+    drivers["known_headcount"] = np.nan
+    expenses = pd.DataFrame(
+        {"salaries": 100.0 * 1_000.0, "total_expenses": 100.0 * 1_000.0 + 500.0}, index=HISTORY_INDEX
+    )
+    drivers.loc["2026-10-01", "known_headcount"] = 120.0
+    revenue = pd.Series(200_000.0, index=FUTURE_INDEX)
+    table = forecast_expenses(expenses, drivers, revenue, HISTORY_INDEX[-1]).set_index("month")
+    assert table.loc["2026-10-01", "total_expenses"] == pytest.approx(120 * 1_000.0 + 500.0)
+    assert table.loc["2026-11-01", "total_expenses"] == pytest.approx(120 * 1_000.0 + 500.0)
+    assert table.loc["2026-10-01", "contribution"] == pytest.approx(200_000.0 - 120_500.0)
 
 
 def test_holt_returns_twelve_month_forecast_with_intervals(series):

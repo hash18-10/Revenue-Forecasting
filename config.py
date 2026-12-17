@@ -23,6 +23,12 @@ DRIVER_OFFSHORE_COLUMN: Final[str] = "Headcount-Offshore"
 DRIVER_ONSHORE_COLUMN: Final[str] = "Headcount-Onshore"
 DRIVER_UTILIZATION_COLUMN: Final[str] = "Utilization %"
 DRIVER_AVAILABLE_DAYS_COLUMN: Final[str] = "# CMR days"
+# Supplementary drivers (FY2025-FY2026 actual headcount and utilization, FY2027
+# planned utilization). Values here take precedence over the revenue workbook.
+DRIVER_DATA_PATH: Final[Path] = PROJECT_ROOT / "data" / "drivers.csv"
+# Expense columns in the revenue workbook, used for the expense and contribution forecast.
+EXPENSE_SALARY_COLUMNS: Final[tuple[str, ...]] = ("Member Salaries - Offshore", "Member Salaries - Onsite")
+EXPENSE_TOTAL_COLUMN: Final[str] = "Total Expenses"
 
 APP_TITLE: Final[str] = "Revenue Forecasting Dashboard"
 
@@ -97,10 +103,15 @@ SHORT_HISTORY_MONTHS: Final[int] = 24
 HOLT_MIN_OBSERVATIONS: Final[int] = 4
 SES_MIN_OBSERVATIONS: Final[int] = 3
 DRIVER_MIN_OBSERVATIONS: Final[int] = 3
-# Headcount trend is fitted over this many recent months; utilization and the
-# revenue-per-billable-day rate are averaged over the most recent months.
-DRIVER_TREND_MONTHS: Final[int] = 12
+# Headcount growth per month is fitted over this many recent months of actual
+# headcount (FY2025 and FY2026) and applied from the latest known headcount.
+# Utilization (when no plan is given) and the revenue-per-billable-day rate use
+# the most recent months.
+DRIVER_TREND_MONTHS: Final[int] = 24
 DRIVER_RECENT_MONTHS: Final[int] = 6
+# Non-salary expenses are taken as the median over this many recent months,
+# which is robust to one-off accruals and reversals.
+EXPENSE_OTHER_MONTHS: Final[int] = 12
 HOLT_MIN_RESIDUALS_FOR_INTERVALS: Final[int] = 10
 HOLT_SIMULATION_REPETITIONS: Final[int] = 1000
 ARIMA_MIN_OBSERVATIONS: Final[int] = 6
@@ -204,3 +215,4 @@ EXCEL_SHEET_NAMES: Final[tuple[str, ...]] = (
     "Scenario Analysis",
     "Forecast Assumptions",
 )
+EXCEL_EXPENSE_SHEET_NAME: Final[str] = "Expense Forecast"

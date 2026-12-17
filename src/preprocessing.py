@@ -154,11 +154,20 @@ def apply_missing_policy(series: pd.Series, policy: str) -> pd.Series:
     return series.interpolate(method="linear", limit_direction="forward").bfill().ffill().astype(float)
 
 
-def build_driver_table(frame: pd.DataFrame, date_column: str) -> pd.DataFrame | None:
+def build_driver_table(
+    frame: pd.DataFrame, date_column: str, supplement: pd.DataFrame | None = None
+) -> pd.DataFrame | None:
     """Monthly headcount, utilization and available days, or None if not present.
 
     Offshore and onshore headcount are kept separate. Utilization is a fraction (for example
-    0.89). Expects one row per month; duplicate months are averaged.
+    0.89). Expects one row per month; duplicate months are averaged. ``supplement`` (same
+    column names, with ``config.REVENUE_DATE_COLUMN`` as its date column) adds months and
+    takes precedence over the workbook where it has values.
+
+    Values for months from ``config.FORECAST_START`` onwards are also copied to
+    ``planned_utilization`` and ``known_headcount``. The driver model uses only these
+    columns for forecast months, so rolling validation inside the history never sees
+    actual drivers for its test months.
     """
     columns = {
         "headcount_offshore": config.DRIVER_OFFSHORE_COLUMN,
@@ -166,13 +175,31 @@ def build_driver_table(frame: pd.DataFrame, date_column: str) -> pd.DataFrame | 
         "utilization": config.DRIVER_UTILIZATION_COLUMN,
         "available_days": config.DRIVER_AVAILABLE_DAYS_COLUMN,
     }
-    if date_column not in frame.columns or any(column not in frame.columns for column in columns.values()):
+
+    def _monthly(source: pd.DataFrame, source_date: str) -> pd.DataFrame | None:
+        if source_date not in source.columns:
+            return None
+        present = {name: column for name, column in columns.items() if column in source.columns}
+        if not present:
+            return None
+        months = parse_dates(source[source_date])[0].dt.to_period("M").dt.to_timestamp()
+        values = pd.DataFrame({name: pd.to_numeric(source[column], errors="coerce") for name, column in present.items()})
+        values = values.loc[months.notna()].groupby(months[months.notna()]).mean()
+        return values.reindex(columns=list(columns))
+
+    workbook = _monthly(frame, date_column) if all(c in frame.columns for c in columns.values()) else None
+    if workbook is None:
         return None
-    months = parse_dates(frame[date_column])[0].dt.to_period("M").dt.to_timestamp()
-    table = pd.DataFrame({name: pd.to_numeric(frame[column], errors="coerce") for name, column in columns.items()})
-    table = table.loc[months.notna()].groupby(months[months.notna()]).mean()
+    extra = _monthly(supplement, config.REVENUE_DATE_COLUMN) if supplement is not None else None
+    table = workbook if extra is None else extra.combine_first(workbook)
+    table = table.sort_index()
     table.index.name = "month"
-    return table.sort_index()
+
+    in_forecast = table.index >= pd.Timestamp(config.FORECAST_START)
+    total = table["headcount_offshore"] + table["headcount_onshore"].fillna(0.0)
+    table["planned_utilization"] = table["utilization"].where(in_forecast)
+    table["known_headcount"] = total.where(in_forecast)
+    return table
 
 
 def clean_dataset(frame: pd.DataFrame, mapping: ColumnMapping) -> CleanedData:

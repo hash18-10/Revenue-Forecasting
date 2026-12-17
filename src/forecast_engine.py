@@ -9,11 +9,12 @@ import pandas as pd
 
 import config
 from src.evaluation import ValidationResult, validate_models
+from src.expense_forecast import build_expense_history, forecast_expenses
 from src.forecasting.base import ForecastResult
 from src.forecasting.baseline_model import previous_year_reference
 from src.forecasting.model_selector import Recommendation, fit_with_fallback, recommend_model
 from src.preprocessing import CleanedData, ColumnMapping, apply_missing_policy, build_driver_table, clean_dataset
-from src.utils import DataValidationError, fiscal_quarter, get_logger, safe_growth_pct
+from src.utils import DataValidationError, ModelFitError, fiscal_quarter, get_logger, safe_growth_pct
 
 logger = get_logger("forecast_engine")
 
@@ -40,6 +41,7 @@ class PipelineResult:
     annual_summary: dict[str, float | None]
     assumptions: list[str] = field(default_factory=list)
     negative_values_clipped: int = 0
+    expense_table: pd.DataFrame | None = None
 
 
 def _interval_columns(forecast: ForecastResult, future_index: pd.DatetimeIndex) -> dict[str, np.ndarray]:
@@ -149,15 +151,20 @@ def run_forecast_pipeline(
     model_choice: str = AUTO_CHOICE,
     missing_policy: str = config.DEFAULT_MISSING_POLICY,
     nonnegative: bool = config.NONNEGATIVE_CONSTRAINT_DEFAULT,
+    driver_frame: pd.DataFrame | None = None,
 ) -> PipelineResult:
-    """Run the full workflow. Raises DataValidationError when the data cannot support a forecast."""
+    """Run the full workflow. Raises DataValidationError when the data cannot support a forecast.
+
+    ``driver_frame`` optionally supplies extra headcount and utilization months (for example
+    FY2025 actuals and the FY2027 utilization plan); see ``build_driver_table``.
+    """
     if model_choice != AUTO_CHOICE and model_choice not in config.MODEL_KEYS:
         raise ValueError(f"Unknown model choice: {model_choice}")
 
     cleaned = clean_dataset(frame, mapping)
     history = cleaned.monthly
     # Workbook-level drivers cannot be split by a business filter, so they are used only for unfiltered data.
-    drivers = None if mapping.filter_column else build_driver_table(frame, mapping.date_column)
+    drivers = None if mapping.filter_column else build_driver_table(frame, mapping.date_column, driver_frame)
     observed_months = int(history.notna().sum())
     if observed_months < config.VALIDATION_MIN_TRAIN:
         raise DataValidationError(
@@ -178,6 +185,21 @@ def run_forecast_pipeline(
     assumptions = _build_assumptions(cleaned, missing_policy, validation, nonnegative, clipped)
     if fallback_message:
         assumptions.append(fallback_message)
+    assumptions.extend(forecast.notes)
+
+    expense_table = None
+    expense_history = None if drivers is None else build_expense_history(frame, mapping.date_column)
+    if expense_history is not None:
+        try:
+            expense_table = forecast_expenses(
+                expense_history, drivers, forecast_table.set_index("month")["forecast"], history.index[-1]
+            )
+            assumptions.append(
+                "Expenses: salary cost = recent salary cost per head x forecast headcount; other expenses = median of "
+                f"the last {config.EXPENSE_OTHER_MONTHS} months. Contribution = revenue forecast - total expenses."
+            )
+        except ModelFitError as exc:
+            assumptions.append(f"Expense forecast not produced: {exc}")
 
     logger.info("Forecast generated using %s (requested %s)", forecast.model_key, requested)
     return PipelineResult(
@@ -197,4 +219,5 @@ def run_forecast_pipeline(
         annual_summary=annual,
         assumptions=assumptions,
         negative_values_clipped=clipped,
+        expense_table=expense_table,
     )

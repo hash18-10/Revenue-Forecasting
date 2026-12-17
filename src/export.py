@@ -87,7 +87,7 @@ def _write_sheet(writer: pd.ExcelWriter, name: str, frame: pd.DataFrame, number_
 
 
 def build_excel_report(result: PipelineResult, scenarios: pd.DataFrame) -> bytes:
-    """Return an .xlsx workbook with the seven configured sheets."""
+    """Return an .xlsx workbook with the seven configured sheets, plus the expense forecast when available."""
     forecast_cols = ["month", "fiscal_quarter", "forecast", "lower_80", "upper_80", "lower_95", "upper_95",
                      "previous_year_actual", "yoy_growth_pct"]
     monthly = result.forecast_table[forecast_cols].rename(columns={
@@ -119,6 +119,12 @@ def build_excel_report(result: PipelineResult, scenarios: pd.DataFrame) -> bytes
     with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
         for name, frame in sheets.items():
             _write_sheet(writer, name, frame)
+        if result.expense_table is not None:
+            _write_sheet(writer, config.EXCEL_EXPENSE_SHEET_NAME, result.expense_table.rename(columns={
+                "month": "Month", "headcount": "Headcount", "revenue_forecast": "Revenue Forecast",
+                "salary_cost": "Salary Cost", "other_expenses": "Other Expenses", "total_expenses": "Total Expenses",
+                "contribution": "Contribution", "contribution_pct": "Contribution (%)",
+            }))
         summary_ws = writer.sheets[config.EXCEL_SHEET_NAMES[0]]
         summary_ws.column_dimensions["B"].width = 80
     return buffer.getvalue()

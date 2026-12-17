@@ -7,7 +7,7 @@ intervals, and does not hardcode any revenue figures.
 - **Fiscal year:** October to September. History is Oct 2025 to Sep 2026; the forecast is Oct 2026 to Sep 2027.
 - **Models:** a driver-based model (headcount, utilization, available days and rate), Holt's linear trend, damped Holt, ARIMA (AICc selection), and naive and mean baselines.
 - **Validation:** rolling-origin (expanding window) with MAE, RMSE, MAPE and WAPE.
-- **Output:** dashboard, scenario analysis, and Excel (seven sheets) and CSV export.
+- **Output:** dashboard, scenario analysis, and Excel (seven sheets, plus an expense forecast sheet when expense data is present) and CSV export.
 
 ## Project layout
 
@@ -26,6 +26,7 @@ src/
   export.py                Excel and CSV builders
   utils.py                 Errors, logging, upload checks, formatting helpers
 data/sample_revenue.csv    Synthetic sample dataset (for demonstration only)
+data/drivers.csv           FY2025-FY2026 headcount and utilization actuals, FY2027 utilization plan
 tests/                     pytest suite
 ```
 
@@ -65,12 +66,23 @@ statsmodels. Prediction intervals come from simulated paths with bootstrapped
 residuals, at 80% and 95% levels.
 
 **Driver-based.** Revenue = available days × utilization × headcount × revenue
-per billable person-day. Total headcount (offshore plus onshore) is
-extrapolated from its linear trend over the last 12 months. Utilization is an
-average over the last 6 months, and the rate is fitted on those same months.
-Available days come from the plan in the file. Offshore and onshore
-rates are not estimated separately because onshore headcount is too small
-to identify a separate rate. No prediction intervals are produced.
+per billable person-day. Total headcount (offshore plus onshore) grows at its
+linear-trend rate over the last 24 months of actual headcount (FY2025 and
+FY2026, from `data/drivers.csv`), starting from the latest known headcount
+(Oct 2026). Utilization uses the FY2027 plan in `data/drivers.csv`; months
+without a plan use the average of the last 6 months. The rate is fitted on the
+last 6 months. Available days come from the plan in the workbook. During
+rolling validation only drivers up to each fold's training end are used.
+Offshore and onshore rates are not estimated separately because onshore
+headcount is too small to identify a separate rate. No prediction intervals
+are produced.
+
+**Expenses and contribution.** Salary cost = salary cost per head (average of
+the last 6 months) × forecast headcount. Other expenses (other direct costs
+and SG&A) = median of the last 12 months, so one-off accruals and reversals
+(for example Mar and Apr 2026) do not drive the forecast. Contribution =
+revenue forecast − total expenses. Shown on the dashboard and Revenue forecast
+pages and in the `Expense Forecast` Excel sheet.
 
 **ARIMA.** A small grid of orders is fitted. The lowest AICc among converged
 candidates is selected. The ADF test decides whether first differencing is

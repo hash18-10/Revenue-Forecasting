@@ -26,15 +26,32 @@ def _continuation_table(ctx: ViewContext, result) -> pd.DataFrame:
     actuals = raw.dropna().groupby(ctx.mapping.date_column)[ctx.mapping.revenue_column].sum()
     forecast = result.forecast_table.set_index("month")["forecast"]
 
+    expense_actuals = pd.Series(dtype=float)
+    if config.EXPENSE_TOTAL_COLUMN in ctx.frame.columns:
+        exp = ctx.frame[[ctx.mapping.date_column, config.EXPENSE_TOTAL_COLUMN]].copy()
+        exp[ctx.mapping.date_column] = pd.to_datetime(exp[ctx.mapping.date_column], errors="coerce")
+        exp[config.EXPENSE_TOTAL_COLUMN] = pd.to_numeric(exp[config.EXPENSE_TOTAL_COLUMN], errors="coerce")
+        expense_actuals = exp.dropna().groupby(ctx.mapping.date_column)[config.EXPENSE_TOTAL_COLUMN].sum()
+    expense_forecast = (
+        result.expense_table.set_index("month")["total_expenses"] if result.expense_table is not None else pd.Series(dtype=float)
+    )
+
     rows = []
     for month in pd.date_range(config.HISTORY_START, periods=24, freq="MS"):
         if month in actuals.index:
-            rows.append({"Months": month, "DELIVERED REVENUE": actuals[month], "Type": "Actual"})
+            row = {"Months": month, "DELIVERED REVENUE": actuals[month], "Type": "Actual",
+                   "TOTAL EXPENSES": expense_actuals.get(month, float("nan"))}
         elif month in forecast.index:
-            rows.append({"Months": month, "DELIVERED REVENUE": forecast[month], "Type": "Forecast"})
-    table = pd.DataFrame(rows)
+            row = {"Months": month, "DELIVERED REVENUE": forecast[month], "Type": "Forecast",
+                   "TOTAL EXPENSES": expense_forecast.get(month, float("nan"))}
+        else:
+            continue
+        row["CONTRIBUTION"] = row["DELIVERED REVENUE"] - row["TOTAL EXPENSES"]
+        rows.append(row)
+    table = pd.DataFrame(rows)[["Months", "DELIVERED REVENUE", "TOTAL EXPENSES", "CONTRIBUTION", "Type"]]
     table["Months"] = table["Months"].dt.strftime("%b %Y")
-    return table.style.format({"DELIVERED REVENUE": "{:,.2f}"})
+    money = {column: "{:,.2f}" for column in ("DELIVERED REVENUE", "TOTAL EXPENSES", "CONTRIBUTION")}
+    return table.style.format(money, na_rep="")
 
 
 def render(ctx: ViewContext) -> None:
@@ -46,14 +63,12 @@ def render(ctx: ViewContext) -> None:
     result = ctx.result
     annual = result.annual_summary
     d = ctx.divisor
-    cards = st.columns(4)
+    cards = st.columns(3)
     _card(cards[0], "Observed history (Oct 2025 to Sep 2026)", format_amount(annual["history_total"], d))
     _card(cards[1], "Forecast (Oct 2026 to Sep 2027)", format_amount(annual["forecast_total"], d))
     _card(cards[2], "Growth vs previous year", format_pct(annual["growth_pct"]))
-    _card(cards[3], "Model used", config.MODEL_LABELS.get(result.used_model_key, result.used_model_key))
 
     st.caption(f"Amounts in {ctx.unit_label}. Forecast accuracy is shown on the Model performance page.")
-    st.markdown(f"**Why this model:** {result.recommendation.reason}")
     if result.fallback_message:
         st.warning(result.fallback_message)
     for message in result.validation.warnings:
@@ -61,7 +76,7 @@ def render(ctx: ViewContext) -> None:
     if result.negative_values_clipped:
         st.info(f"{result.negative_values_clipped} negative forecast value(s) were set to zero by the nonnegative constraint.")
 
-    st.subheader("Monthly revenue: FY2026 actuals and FY2027 forecast")
+    st.subheader("Monthly revenue, expenses and contribution: FY2026 actuals and FY2027 forecast")
     st.dataframe(_continuation_table(ctx, result), width="stretch", hide_index=True)
 
     forecast_view = result.forecast_table.copy()
